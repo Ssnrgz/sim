@@ -10,7 +10,7 @@
     slam_toolbox, Nav2, optionally LIO-SAM and rf2o).
   </description>
   <maintainer email="svvlnrgz@gmail.com">Şevval Eymen Nergiz</maintainer>
-  <license>MIT</license>
+  <license>Proprietary</license>
 
   <buildtool_depend>ament_cmake</buildtool_depend>
   <buildtool_depend>ament_cmake_python</buildtool_depend>
