@@ -1,0 +1,338 @@
+<?xml version="1.0"?>
+<!--
+  Yarışma aracı / race vehicle: full-size Ackermann car for the yaris_tunel track.
+
+  Frames (REP 105): base_footprint on the ground below the rear axle centre,
+  base_link at rear-axle height. Putting the origin on the rear axle makes the
+  kinematic (bicycle) model exact for Nav2's Ackermann planners.
+
+  Sensors: Velodyne VLP-16 (+ IMU at the same point, so LiDAR-IMU extrinsics are
+  identity), ZED2-like stereo pair (left depth + right RGB), GPS.
+
+  xacro args:
+    publish_odom_tf  true  -> the drive plugin publishes odom -> base_footprint
+                     false -> it only publishes /odom; an EKF provides the TF
+-->
+<robot name="yarisma_araci" xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <xacro:arg name="publish_odom_tf" default="true"/>
+
+  <!-- Geometry [m, kg] -->
+  <xacro:property name="PI" value="3.14159265358979"/>
+  <xacro:property name="wheelbase" value="1.80"/>
+  <xacro:property name="track" value="1.20"/>
+  <xacro:property name="wheel_r" value="0.30"/>
+  <xacro:property name="wheel_w" value="0.20"/>
+  <xacro:property name="wheel_m" value="15.0"/>
+  <xacro:property name="body_l" value="2.60"/>
+  <xacro:property name="body_w" value="1.10"/>
+  <xacro:property name="body_h" value="0.60"/>
+  <xacro:property name="body_m" value="350.0"/>
+  <xacro:property name="body_z" value="0.35"/>  <!-- body centre above the axle -->
+  <xacro:property name="max_steer" value="0.55"/>  <!-- rad, ~31 deg -> R_min = L / tan = 2.9 m -->
+
+  <!-- Inertia helpers -->
+  <xacro:macro name="box_inertia" params="m x y z">
+    <inertia ixx="${m*(y*y+z*z)/12}" ixy="0" ixz="0"
+             iyy="${m*(x*x+z*z)/12}" iyz="0" izz="${m*(x*x+y*y)/12}"/>
+  </xacro:macro>
+  <xacro:macro name="wheel_inertia" params="m r w">
+    <!-- cylinder whose axis is the link's y axis -->
+    <inertia ixx="${m*(3*r*r+w*w)/12}" ixy="0" ixz="0"
+             iyy="${m*r*r/2}" iyz="0" izz="${m*(3*r*r+w*w)/12}"/>
+  </xacro:macro>
+
+  <material name="body_blue"><color rgba="0.10 0.30 0.65 1"/></material>
+  <material name="tyre"><color rgba="0.08 0.08 0.08 1"/></material>
+  <material name="sensor"><color rgba="0.85 0.85 0.85 1"/></material>
+
+  <!-- Base -->
+  <link name="base_footprint"/>
+  <joint name="base_footprint_joint" type="fixed">
+    <parent link="base_footprint"/>
+    <child link="base_link"/>
+    <origin xyz="0 0 ${wheel_r}"/>
+  </joint>
+
+  <link name="base_link">
+    <visual>
+      <origin xyz="${wheelbase/2} 0 ${body_z}"/>
+      <geometry><box size="${body_l} ${body_w} ${body_h}"/></geometry>
+      <material name="body_blue"/>
+    </visual>
+    <collision>
+      <origin xyz="${wheelbase/2} 0 ${body_z}"/>
+      <geometry><box size="${body_l} ${body_w} ${body_h}"/></geometry>
+    </collision>
+    <inertial>
+      <origin xyz="${wheelbase/2} 0 ${body_z}"/>
+      <mass value="${body_m}"/>
+      <xacro:box_inertia m="${body_m}" x="${body_l}" y="${body_w}" z="${body_h}"/>
+    </inertial>
+  </link>
+
+  <!-- Wheels -->
+  <xacro:macro name="wheel" params="name parent x y z">
+    <link name="${name}_wheel">
+      <visual>
+        <origin rpy="${PI/2} 0 0"/>
+        <geometry><cylinder radius="${wheel_r}" length="${wheel_w}"/></geometry>
+        <material name="tyre"/>
+      </visual>
+      <collision>
+        <origin rpy="${PI/2} 0 0"/>
+        <geometry><cylinder radius="${wheel_r}" length="${wheel_w}"/></geometry>
+      </collision>
+      <inertial>
+        <mass value="${wheel_m}"/>
+        <xacro:wheel_inertia m="${wheel_m}" r="${wheel_r}" w="${wheel_w}"/>
+      </inertial>
+    </link>
+    <joint name="${name}_wheel_joint" type="continuous">
+      <parent link="${parent}"/>
+      <child link="${name}_wheel"/>
+      <origin xyz="${x} ${y} ${z}"/>
+      <axis xyz="0 1 0"/>
+      <dynamics damping="0.1" friction="0.0"/>
+    </joint>
+    <gazebo reference="${name}_wheel">
+      <mu1>1.0</mu1>
+      <mu2>1.0</mu2>
+      <kp>1e7</kp>
+      <kd>1.0</kd>
+      <minDepth>0.005</minDepth>
+      <material>Gazebo/Black</material>
+    </gazebo>
+  </xacro:macro>
+
+  <!-- Front steering knuckles (revolute about z) carrying the front wheels -->
+  <xacro:macro name="knuckle" params="side y">
+    <link name="${side}_steering_link">
+      <inertial>
+        <mass value="2.0"/>
+        <inertia ixx="0.01" ixy="0" ixz="0" iyy="0.01" iyz="0" izz="0.01"/>
+      </inertial>
+    </link>
+    <joint name="${side}_steering_joint" type="revolute">
+      <parent link="base_link"/>
+      <child link="${side}_steering_link"/>
+      <origin xyz="${wheelbase} ${y} 0"/>
+      <axis xyz="0 0 1"/>
+      <limit lower="${-max_steer}" upper="${max_steer}" effort="8000" velocity="2.0"/>
+    </joint>
+    <xacro:wheel name="front_${side}" parent="${side}_steering_link" x="0" y="0" z="0"/>
+  </xacro:macro>
+
+  <xacro:knuckle side="left" y="${track/2}"/>
+  <xacro:knuckle side="right" y="${-track/2}"/>
+  <xacro:wheel name="rear_left" parent="base_link" x="0" y="${track/2}" z="0"/>
+  <xacro:wheel name="rear_right" parent="base_link" x="0" y="${-track/2}" z="0"/>
+
+  <gazebo>
+    <plugin name="ackermann_drive" filename="libgazebo_ros_ackermann_drive.so">
+      <!-- angular.z of this topic is a steering angle; twist_to_ackermann converts /cmd_vel -->
+      <ros>
+        <remapping>cmd_vel:=ackermann_cmd</remapping>
+      </ros>
+      <update_rate>50</update_rate>
+      <front_left_joint>front_left_wheel_joint</front_left_joint>
+      <front_right_joint>front_right_wheel_joint</front_right_joint>
+      <rear_left_joint>rear_left_wheel_joint</rear_left_joint>
+      <rear_right_joint>rear_right_wheel_joint</rear_right_joint>
+      <left_steering_joint>left_steering_joint</left_steering_joint>
+      <right_steering_joint>right_steering_joint</right_steering_joint>
+      <max_steer>${max_steer}</max_steer>
+      <max_steering_angle>${max_steer}</max_steering_angle>
+      <max_speed>8.0</max_speed>
+      <left_steering_pid_gain>20000 0 600</left_steering_pid_gain>
+      <left_steering_i_range>0 0</left_steering_i_range>
+      <right_steering_pid_gain>20000 0 600</right_steering_pid_gain>
+      <right_steering_i_range>0 0</right_steering_i_range>
+      <linear_velocity_pid_gain>1500 10 0</linear_velocity_pid_gain>
+      <linear_velocity_i_range>-50 50</linear_velocity_i_range>
+      <publish_odom>true</publish_odom>
+      <publish_odom_tf>$(arg publish_odom_tf)</publish_odom_tf>
+      <publish_wheel_tf>false</publish_wheel_tf>
+      <publish_distance>false</publish_distance>
+      <odometry_frame>odom</odometry_frame>
+      <robot_base_frame>base_footprint</robot_base_frame>
+    </plugin>
+    <!-- Wheel joint states for robot_state_publisher (wheel TF in RViz). -->
+    <plugin name="joint_states" filename="libgazebo_ros_joint_state_publisher.so">
+      <update_rate>20</update_rate>
+      <joint_name>front_left_wheel_joint</joint_name>
+      <joint_name>front_right_wheel_joint</joint_name>
+      <joint_name>rear_left_wheel_joint</joint_name>
+      <joint_name>rear_right_wheel_joint</joint_name>
+      <joint_name>left_steering_joint</joint_name>
+      <joint_name>right_steering_joint</joint_name>
+    </plugin>
+  </gazebo>
+
+  <!-- Roof mast: VLP-16 and IMU share one point (identity LiDAR-IMU extrinsics) -->
+  <link name="velodyne">
+    <visual>
+      <geometry><cylinder radius="0.052" length="0.072"/></geometry>
+      <material name="sensor"/>
+    </visual>
+    <inertial>
+      <mass value="0.83"/>
+      <inertia ixx="0.001" ixy="0" ixz="0" iyy="0.001" iyz="0" izz="0.001"/>
+    </inertial>
+  </link>
+  <joint name="velodyne_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="velodyne"/>
+    <!-- 0.40 m above the roof: the -15 deg beams clear the roof edges (atan(0.40/1.30) = 17 deg) -->
+    <origin xyz="${wheelbase/2} 0 1.05"/>
+  </joint>
+
+  <link name="imu_link"/>
+  <joint name="imu_joint" type="fixed">
+    <parent link="velodyne"/>
+    <child link="imu_link"/>
+    <origin xyz="0 0 0"/>
+  </joint>
+
+  <link name="gps_link"/>
+  <joint name="gps_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="gps_link"/>
+    <origin xyz="${wheelbase/2 - 0.5} 0 ${body_z + body_h/2}"/>
+  </joint>
+
+  <!-- ZED2-like stereo pair, 0.12 m baseline, behind the windscreen -->
+  <xacro:macro name="camera" params="side y">
+    <link name="zed2_${side}_camera_frame"/>
+    <joint name="zed2_${side}_camera_joint" type="fixed">
+      <parent link="base_link"/>
+      <child link="zed2_${side}_camera_frame"/>
+      <origin xyz="${wheelbase/2 + body_l/2 - 0.05} ${y} ${body_z + body_h/2 - 0.05}"/>
+    </joint>
+    <link name="zed2_${side}_camera_optical_frame"/>
+    <joint name="zed2_${side}_camera_optical_joint" type="fixed">
+      <parent link="zed2_${side}_camera_frame"/>
+      <child link="zed2_${side}_camera_optical_frame"/>
+      <origin rpy="${-PI/2} 0 ${-PI/2}"/>
+    </joint>
+  </xacro:macro>
+  <xacro:camera side="left" y="0.06"/>
+  <xacro:camera side="right" y="-0.06"/>
+
+  <!-- ===================== Gazebo sensors ===================== -->
+
+  <gazebo reference="velodyne">
+    <sensor type="ray" name="vlp16">
+      <update_rate>10</update_rate>
+      <visualize>false</visualize>
+      <ray>
+        <scan>
+          <!-- 900 x 16: 0.4 deg azimuth step, i.e. VLP-16 at 20 Hz rotation.
+               Keep Horizon_SCAN / N_SCAN in config/lio_sam.yaml equal to these. -->
+          <horizontal>
+            <samples>900</samples>
+            <resolution>1</resolution>
+            <min_angle>${-PI}</min_angle>
+            <max_angle>${PI}</max_angle>
+          </horizontal>
+          <vertical>
+            <samples>16</samples>
+            <resolution>1</resolution>
+            <!-- VLP-16 vertical field of view: +-15 deg -->
+            <min_angle>${-15*PI/180}</min_angle>
+            <max_angle>${15*PI/180}</max_angle>
+          </vertical>
+        </scan>
+        <range>
+          <min>0.3</min>
+          <max>100.0</max>
+          <resolution>0.001</resolution>
+        </range>
+      </ray>
+      <plugin name="vlp16" filename="libgazebo_ros_velodyne_laser.so">
+        <ros>
+          <remapping>~/out:=velodyne_points</remapping>
+        </ros>
+        <frame_name>velodyne</frame_name>
+        <organize_cloud>true</organize_cloud>
+        <min_range>0.9</min_range>
+        <max_range>100.0</max_range>
+        <gaussian_noise>0.008</gaussian_noise>
+      </plugin>
+    </sensor>
+  </gazebo>
+
+  <gazebo reference="imu_link">
+    <sensor type="imu" name="imu">
+      <always_on>true</always_on>
+      <update_rate>100</update_rate>
+      <imu>
+        <angular_velocity>
+          <x><noise type="gaussian"><mean>0</mean><stddev>2e-4</stddev></noise></x>
+          <y><noise type="gaussian"><mean>0</mean><stddev>2e-4</stddev></noise></y>
+          <z><noise type="gaussian"><mean>0</mean><stddev>2e-4</stddev></noise></z>
+        </angular_velocity>
+        <linear_acceleration>
+          <x><noise type="gaussian"><mean>0</mean><stddev>1.7e-2</stddev></noise></x>
+          <y><noise type="gaussian"><mean>0</mean><stddev>1.7e-2</stddev></noise></y>
+          <z><noise type="gaussian"><mean>0</mean><stddev>1.7e-2</stddev></noise></z>
+        </linear_acceleration>
+      </imu>
+      <plugin name="imu" filename="libgazebo_ros_imu_sensor.so">
+        <ros>
+          <remapping>~/out:=imu/data</remapping>
+        </ros>
+        <frame_name>imu_link</frame_name>
+        <initial_orientation_as_reference>false</initial_orientation_as_reference>
+      </plugin>
+    </sensor>
+  </gazebo>
+
+  <gazebo reference="gps_link">
+    <sensor type="gps" name="gps">
+      <always_on>true</always_on>
+      <update_rate>10</update_rate>
+      <plugin name="gps" filename="libgazebo_ros_gps_sensor.so">
+        <ros>
+          <remapping>~/out:=gps/fix</remapping>
+        </ros>
+        <frame_name>gps_link</frame_name>
+      </plugin>
+    </sensor>
+  </gazebo>
+
+  <gazebo reference="zed2_left_camera_frame">
+    <sensor type="depth" name="zed2_left">
+      <update_rate>15</update_rate>
+      <camera>
+        <horizontal_fov>1.91986</horizontal_fov>  <!-- ZED2: 110 deg -->
+        <image><width>672</width><height>376</height><format>R8G8B8</format></image>
+        <clip><near>0.3</near><far>20.0</far></clip>
+      </camera>
+      <plugin name="zed2_left" filename="libgazebo_ros_camera.so">
+        <ros><namespace>zed2/left</namespace></ros>
+        <camera_name>left</camera_name>
+        <frame_name>zed2_left_camera_optical_frame</frame_name>
+        <min_depth>0.3</min_depth>
+        <max_depth>20.0</max_depth>
+      </plugin>
+    </sensor>
+  </gazebo>
+
+  <gazebo reference="zed2_right_camera_frame">
+    <sensor type="camera" name="zed2_right">
+      <update_rate>15</update_rate>
+      <camera>
+        <horizontal_fov>1.91986</horizontal_fov>
+        <image><width>672</width><height>376</height><format>R8G8B8</format></image>
+        <clip><near>0.3</near><far>20.0</far></clip>
+      </camera>
+      <plugin name="zed2_right" filename="libgazebo_ros_camera.so">
+        <ros><namespace>zed2/right</namespace></ros>
+        <camera_name>right</camera_name>
+        <frame_name>zed2_right_camera_optical_frame</frame_name>
+      </plugin>
+    </sensor>
+  </gazebo>
+
+</robot>

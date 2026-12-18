@@ -1,0 +1,21 @@
+# Third-party ROS 2 packages that this scenario uses but that have no Humble
+# binaries. Everything else comes from apt via rosdep (see README).
+#
+#   vcs import src < sim.repos
+#   rosdep install --from-paths src --ignore-src -y
+repositories:
+  # 3D LiDAR-inertial SLAM (launch/lio_sam.launch.py). Needs GTSAM: ros-humble-gtsam.
+  third_party/LIO-SAM:
+    type: git
+    url: https://github.com/TixiaoShan/LIO-SAM.git
+    version: ros2
+  # 2D laser odometry fused by the EKF (launch/localization.launch.py rf2o:=true). GPL-3.0.
+  third_party/rf2o_laser_odometry:
+    type: git
+    url: https://github.com/MAPIRlab/rf2o_laser_odometry.git
+    version: ros2
+  # Traffic light model + Gazebo plugin (launch/traffic_light.launch.py). Apache-2.0.
+  third_party/gazebo_traffic_light_ros2:
+    type: git
+    url: https://github.com/memre12/gazebo_traffic_light_ros2.git
+    version: main

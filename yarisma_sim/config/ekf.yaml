@@ -1,0 +1,46 @@
+# robot_localization EKF: wheel odometry + IMU (+ optional rf2o laser odometry)
+# -> odom -> base_footprint. Use with `sim.launch.py odom_tf:=false`.
+#
+# Planar car: two_d_mode. Only velocities are fused from the odometry sources
+# (their poses drift independently and would fight each other); yaw rate and
+# yaw come from the IMU.
+ekf_filter_node:
+  ros__parameters:
+    frequency: 30.0
+    sensor_timeout: 0.2
+    two_d_mode: true
+    publish_tf: true
+    map_frame: map
+    odom_frame: odom
+    base_link_frame: base_footprint
+    world_frame: odom
+
+    # Wheel odometry from the drive plugin: vx, vyaw.
+    odom0: /odom
+    odom0_config: [false, false, false,
+                   false, false, false,
+                   true,  false, false,
+                   false, false, true,
+                   false, false, false]
+    odom0_queue_size: 5
+
+    # Laser odometry (rf2o, from sim.repos): vx, vy, vyaw. Ignored if not running.
+    odom1: /odom_rf2o
+    odom1_config: [false, false, false,
+                   false, false, false,
+                   true,  true,  false,
+                   false, false, true,
+                   false, false, false]
+    odom1_queue_size: 5
+    odom1_twist_rejection_threshold: 3.0
+
+    # IMU on the LiDAR mast: yaw, yaw rate, forward acceleration.
+    imu0: /imu/data
+    imu0_config: [false, false, false,
+                  false, false, true,
+                  false, false, false,
+                  false, false, true,
+                  true,  false, false]
+    imu0_relative: true
+    imu0_remove_gravitational_acceleration: true
+    imu0_queue_size: 10

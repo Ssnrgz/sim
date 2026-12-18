@@ -1,0 +1,66 @@
+#!/usr/bin/env python3
+"""
+/cmd_vel (v, yaw rate) -> /ackermann_cmd (v, steering angle) for the Gazebo drive plugin.
+
+Nav2, teleop and the other stacks command a yaw rate; gazebo_ros_ackermann_drive
+expects a steering angle in angular.z. Without this node the car would turn
+with the wrong radius. If /cmd_vel stops for `timeout` seconds a zero command is
+sent (the plugin otherwise keeps the last command forever).
+"""
+
+from geometry_msgs.msg import Twist
+import rclpy
+from rclpy.executors import ExternalShutdownException
+from rclpy.node import Node
+
+from yarisma_sim.ackermann import steering_command
+
+
+class TwistToAckermann(Node):
+
+    def __init__(self):
+        super().__init__('twist_to_ackermann')
+        self.wheelbase = self.declare_parameter('wheelbase', 1.80).value
+        self.max_steer = self.declare_parameter('max_steer', 0.55).value
+        self.min_speed = self.declare_parameter('min_speed', 0.05).value
+        self.timeout = self.declare_parameter('timeout', 0.5).value
+        self.pub = self.create_publisher(Twist, 'ackermann_cmd', 10)
+        self.create_subscription(Twist, 'cmd_vel', self.on_cmd, 10)
+        self.last = None
+        self.stopped = True
+        self.create_timer(0.1, self.watchdog)
+
+    def on_cmd(self, msg):
+        out = Twist()
+        out.linear.x = msg.linear.x
+        out.angular.z = steering_command(msg.linear.x, msg.angular.z, self.wheelbase,
+                                         self.max_steer, self.min_speed)
+        self.pub.publish(out)
+        self.last = self.get_clock().now()
+        self.stopped = False
+
+    def watchdog(self):
+        if self.stopped or self.last is None:
+            return
+        if (self.get_clock().now() - self.last).nanoseconds * 1e-9 > self.timeout:
+            self.pub.publish(Twist())
+            self.stopped = True
+            self.get_logger().warn('cmd_vel timed out, stopping the vehicle')
+
+
+def main():
+    rclpy.init()
+    node = TwistToAckermann()
+    try:
+        rclpy.spin(node)
+    except (KeyboardInterrupt, ExternalShutdownException):
+        pass
+    finally:
+        if rclpy.ok():  # on SIGINT the context may already be shut down
+            node.pub.publish(Twist())
+        node.destroy_node()
+        rclpy.try_shutdown()
+
+
+if __name__ == '__main__':
+    main()

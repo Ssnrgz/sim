@@ -1,0 +1,16 @@
+# VLP-16 point cloud -> 360 deg LaserScan in base_link (axle height, 0.30 m above ground).
+# Heights are relative to base_link: 0.1 .. 2.0 m keeps the 0.4 .. 2.3 m slice above
+# the ground, which contains the jersey barriers and the tunnel walls but no asphalt.
+pointcloud_to_laserscan:
+  ros__parameters:
+    target_frame: base_link
+    transform_tolerance: 0.05
+    min_height: 0.1
+    max_height: 2.0
+    angle_min: -3.14159
+    angle_max: 3.14159
+    angle_increment: 0.00698   # 0.4 deg, the VLP-16 azimuth step in arac.urdf.xacro
+    scan_time: 0.1
+    range_min: 0.9
+    range_max: 50.0
+    use_inf: true
