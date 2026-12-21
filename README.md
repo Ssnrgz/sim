@@ -2,8 +2,6 @@
 
 [![CI](https://github.com/Ssnrgz/sim/actions/workflows/ci.yml/badge.svg)](https://github.com/Ssnrgz/sim/actions/workflows/ci.yml)
 
-> **TEKNOFEST Robotaksi yarışması için hazırlandı / Built for the TEKNOFEST Robotaxi competition.**
-
 Tam boy bir Ackermann aracını, tünelli ve beton bariyerli yarış pistinde (`yaris_tunel`) hazır ROS 2 paketleriyle sürdürmek için senaryo paketi. Projenin özgün kısmı bu depoda; hazır paketler apt'ten veya `sim.repos` üzerinden kaynağından gelir, kopyalanmaz.
 
 | Bileşen | Kaynak |
